@@ -1,0 +1,17 @@
+import sys; sys.path.insert(0,"/tmp/arch"); from kit import *; import time
+w,h,spp=int(sys.argv[1]),int(sys.argv[2]),int(sys.argv[3]); reset(); materials(True); make_trees()
+box("lake",-700,700,-900,-31,-1.0,-.9); box("stone",-400,400,-31.6,-31,-1.0,.3); box("pave",-400,400,-31,-26,-.3,.12); box("grass",-500,500,-26,700,-.3,0); flush()
+place(tower,34,40,.1,w=26,d=17,floors=18,lit=.3); place(tower,72,72,.05,w=24,d=17,floors=24,lit=.28,accent="stone"); place(tower,112,38,-.1,w=27,d=17,floors=15,lit=.32); place(tower,150,84,0,w=24,d=16,floors=21,lit=.26,accent="stone"); place(tower,205,60,-.1,w=26,d=16,floors=16,lit=.28); place(tower,-95,360,.1,w=24,d=16,floors=20,lit=.3); place(tower,-20,380,.1,w=28,d=16,floors=14,lit=.3)
+for i,x in enumerate((-75,-56,-37,-18,1,20,39,58,77,96)): place(villa,x,-14,0,lit=.72,flip=1 if i%2 else -1)
+for x in range(-120,170,11): tree(x+R.uniform(-2,2),-24.6+R.uniform(-.4,.4),.62)
+for x in range(-46,90,19): tree(x-.3,-13+R.uniform(-3,6),.85)
+for _ in range(120): tree(R.uniform(-150,220),R.uniform(3,24),R.uniform(.8,1.4))
+for _ in range(90): tree(R.uniform(-320,480),R.uniform(100,220),R.uniform(1.4,2.4))
+for x in range(-150,190,2): shrub(x+R.uniform(-.5,.5),-25.3,1.3)
+for x in range(-140,190,14):
+    box("metal",x-.06,x+.06,-30.4,-30.28,0,4.2); box("lamp",x-.18,x+.18,-30.5,-30.18,4.2,4.55)
+for x in(-46.5,-8.5,29.5,67.5): box("timber",x-2,x+2,-44,-31,-.5,-.3)
+flush()
+sky([(0,"#F0A674"),(.05,"#E6AC90"),(.12,"#A39FBE"),(.23,"#4F74AE"),(.38,"#1F4581"),(.6,"#0F2D5E"),(1,"#0A2350")],.9,dict(e=.9,c="#FFB080",el=7,az=-70,a=4))
+camera((-66,-122,8),(3,0,24),31,0)
+t=time.time(); render(sys.argv[4],w,h,spp,.25); print("SECS",time.time()-t)

@@ -1,0 +1,14 @@
+import Link from "next/link";
+import { Table, Title } from "@/components/admin/ui";
+import { requireStaff } from "@/lib/auth";
+import { q } from "@/lib/db";
+import { REPORT_STATUSES, type ReportStatus } from "@/lib/domain/lifecycle";
+import { formatDateTime } from "@/lib/utils";
+const VIEWS: Record<string, [string, string]> = { all: ["All submitted", "r.status <> 'draft'"], review: ["Paid, to review", "r.status in ('detailed_research','analyst_review')"], evidence: ["Need evidence", "r.status in ('preliminary_ready','awaiting_payment') and not r.can_purchase"], corrections: ["Corrections", "r.status = 'correction_requested'"], mine: ["Assigned to me", "r.assigned_to = $1"], incomplete: ["Unfinished", "r.status = 'draft'"] };
+export default async function Page({ searchParams }: { searchParams: Promise<{ view?: string }> }) {
+  const u = await requireStaff(), view = (await searchParams).view ?? "all", [, where] = VIEWS[view] ?? VIEWS.all;
+  const rows = await q(`select r.id, r.status, r.can_purchase, r.updated_at, r.preliminary->'coverage'->>'pct' as pct, coalesce(p.project_name, (select display from property_answers a where a.session_id = s.id and a.question_key = 'project'), 'Not named yet') as name, p.city, pr.email, an.full_name as analyst, an.email as analyst_email, (select count(*) from property_answers a where a.session_id = s.id)::int as answers
+    from reports r join analysis_sessions s on s.id = r.session_id left join properties p on p.id = r.property_id left join profiles pr on pr.id = s.user_id left join profiles an on an.id = r.assigned_to where ${where} order by (r.status in ('analyst_review','correction_requested')) desc, r.updated_at desc limit 200`, where.includes("$1") ? [u.id] : []);
+  return <><Title>Reports</Title><nav aria-label="Filter" className="mb-4 flex gap-1 overflow-x-auto">{Object.entries(VIEWS).map(([k, [l]]) => <Link key={k} href={`/admin/reports?view=${k}`} aria-current={view === k ? "page" : undefined} className="shrink-0 rounded-xl border border-line bg-white px-3 py-1.5 text-sm font-semibold text-muted aria-[current=page]:border-navy aria-[current=page]:text-navy">{l}</Link>)}</nav>
+    <Table head={["Property", "Status", "Evidence", "Customer", "Analyst", "Updated"]} empty="Nothing here.">{rows.map((r) => <tr key={r.id}><td>{r.status === "draft" ? <span className="font-semibold">{r.name}</span> : <Link className="link" href={`/admin/reports/${r.id}`}>{r.name}</Link>}{r.city && <span className="block text-sm text-muted">{r.city}</span>}</td><td>{REPORT_STATUSES[r.status as ReportStatus]}</td><td>{r.status === "draft" ? `${r.answers} answers` : r.pct === null ? "None yet" : `${r.pct}%${r.can_purchase ? "" : ", not for sale"}`}</td><td className="break-all">{r.email ?? "Guest"}</td><td>{r.analyst ?? r.analyst_email ?? "Unassigned"}</td><td className="whitespace-nowrap">{formatDateTime(r.updated_at)}</td></tr>)}</Table></>;
+}

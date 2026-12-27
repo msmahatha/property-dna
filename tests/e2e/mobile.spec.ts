@@ -1,0 +1,11 @@
+import { expect, test } from "@playwright/test";
+import { sampleToPreliminary, signIn } from "./helpers";
+test("workflow 10: navigation, conversation and report on a phone", async ({ page }) => {
+  await page.goto("/"); await page.getByRole("button", { name: "Open menu" }).click(); await page.getByRole("link", { name: "Pricing" }).first().click(); await expect(page).toHaveURL(/pricing/); await expect(page.getByRole("button", { name: "Open menu" })).toBeVisible();
+  // The question being asked is never hidden behind the answer choices.
+  await page.goto("/"); await page.getByLabel("What is the name").fill("Phone Test"); await page.keyboard.press("Enter"); await page.getByRole("button", { name: "Unknown" }).click(); await page.getByLabel("State").selectOption("Kerala"); await page.getByLabel("City or district").fill("Kochi"); await page.getByLabel("Locality or area").fill("Kakkanad"); await page.getByRole("button", { name: "Continue" }).click();
+  await page.getByLabel("What price has been offered").fill("85 lakh"); await page.keyboard.press("Enter"); await page.getByRole("button", { name: "Base price only" }).click(); await expect(page.getByRole("button", { name: "Industrial property" })).toBeVisible();
+  await expect(async () => { const q = (await page.getByText("What type of property is it?").boundingBox())!, first = (await page.getByRole("button", { name: "Apartment" }).boundingBox())!; expect(q.y + q.height).toBeLessThan(first.y); expect(q.y).toBeGreaterThan(130); }).toPass({ timeout: 5000 });
+  const id = await sampleToPreliminary(page); await page.goto(`/checkout/${id}`); await signIn(page, `m-${Date.now()}@example.com`); await page.getByRole("checkbox").check(); await page.getByRole("button", { name: /^Pay ₹/ }).click(); await page.getByRole("button", { name: "Payment succeeds" }).click(); await expect(page.getByText("Your report is unlocked")).toBeVisible();
+  for (const u of ["/", "/analyse?new=1", "/sample-report", "/pricing", "/faq", "/about", "/contact", "/privacy", "/terms", "/refund", "/how-it-works", "/dashboard", `/analysis/${id}`, `/report/${id}`]) { await page.goto(u); await page.waitForLoadState("networkidle"); expect(await page.evaluate(() => document.documentElement.scrollWidth - window.innerWidth), `${u} scrolls sideways`).toBeLessThanOrEqual(0); }
+});

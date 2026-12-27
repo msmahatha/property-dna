@@ -1,0 +1,25 @@
+import Link from "next/link";
+import { Title } from "@/components/admin/ui";
+import { isAdmin, requireStaff } from "@/lib/auth";
+import { q } from "@/lib/db";
+import { formatINR } from "@/lib/domain/money";
+import { PROPERTY_TYPES, type PropertyType } from "@/lib/domain/types";
+const pct = (a: number, b: number) => (b ? `${Math.round((a / b) * 100)}%` : "No data yet");
+export default async function Page() {
+  const u = await requireStaff();
+  const [w] = await q(`select (select count(*) from reports where status in ('analyst_review','detailed_research'))::int as review, (select count(*) from reports where status = 'correction_requested')::int as corrections,
+    (select count(*) from reports where status in ('preliminary_ready','awaiting_payment') and not can_purchase)::int as thin, (select count(*) from research_jobs where status in ('queued','running'))::int as running, (select count(*) from research_jobs where status = 'failed')::int as failed,
+    (select count(*) from support_requests where status = 'open')::int as support, (select count(*) from refunds where status = 'requested')::int as refunds, (select count(*) from reports where status = 'draft')::int as drafts`);
+  const queue: [string, number, string][] = [["Paid reports to review", w.review, "/admin/reports?view=review"], ["Corrections requested", w.corrections, "/admin/reports?view=corrections"], ["Need more evidence", w.thin, "/admin/reports?view=evidence"], ["Unfinished conversations", w.drafts, "/admin/reports?view=incomplete"], ["Open support requests", w.support, "/admin/support"], ...(isAdmin(u) ? [["Refunds to decide", w.refunds, "/admin/orders"] as [string, number, string]] : [])];
+  let metrics: React.ReactNode = null;
+  if (isAdmin(u)) {
+    const [m] = await q(`select (select count(distinct visitor_hash) from analytics_events where visitor_hash is not null)::int as visitors, (select count(*) from analytics_events where name = 'analysis_started')::int as started, (select count(*) from analytics_events where name = 'details_submitted')::int as submitted, (select count(*) from analytics_events where name = 'preliminary_completed')::int as prelim,
+      (select count(*) from payment_orders where paid_at is not null)::int as paid, (select coalesce(sum(amount_inr), 0) from payment_orders where paid_at is not null and status <> 'refunded')::int as revenue, (select count(*) from payment_orders where status = 'refunded')::int as refunded, (select avg(amount_inr) from payment_orders where paid_at is not null)::float as aov,
+      (select percentile_cont(0.5) within group (order by extract(epoch from delivered_at - paid_at) / 3600) from reports where delivered_at is not null and paid_at is not null)::float as hours`);
+    const cities = await q("select city || ', ' || state as label, count(*)::int as n from properties group by 1 order by n desc limit 6"), types = await q("select property_type as label, count(*)::int as n from properties group by 1 order by n desc limit 6");
+    const rows: [string, string][] = [["Visitors, counted daily", String(m.visitors)], ["Analyses finished after starting", pct(m.submitted, m.started)], ["Assessments that led to payment", pct(m.paid, m.prelim)], ["Paid reports", String(m.paid)], ["Revenue after refunds", formatINR(m.revenue)], ["Average order", m.aov ? formatINR(m.aov) : "No data yet"], ["Typical time from payment to delivery", m.hours === null ? "No data yet" : m.hours < 1 ? "Under an hour" : `${Math.round(m.hours)} hours`], ["Refund rate", pct(m.refunded, m.paid)]];
+    const top = (t: string, l: { label: string; n: number }[], f = (s: string) => s) => <div><h2 className="mb-3 text-lg">{t}</h2>{l.length ? <ul className="panel divide-y divide-line">{l.map((x) => <li key={x.label} className="flex justify-between px-4 py-2.5"><span>{f(x.label)}</span><span className="font-semibold">{x.n}</span></li>)}</ul> : <p className="panel p-4 text-muted">No properties yet.</p>}</div>;
+    metrics = <><h2 className="mb-3 mt-10 text-lg">Business</h2><dl className="panel grid sm:grid-cols-2 xl:grid-cols-4">{rows.map(([k, v]) => <div key={k} className="border-b border-r border-line p-4"><dt className="text-sm text-muted">{k}</dt><dd className="mt-1 text-2xl font-semibold text-navy">{v}</dd></div>)}</dl><div className="mt-8 grid gap-8 md:grid-cols-2">{top("Most requested locations", cities as never)}{top("Most requested property types", types as never, (s) => PROPERTY_TYPES[s as PropertyType])}</div></>;
+  }
+  return <><Title>Overview</Title><h2 className="mb-3 text-lg">Work waiting</h2><ul className="grid gap-3 sm:grid-cols-2 xl:grid-cols-3">{queue.map(([l, n, h]) => <li key={l}><Link href={h} className="panel flex items-center justify-between p-4 hover:border-blue"><span className="font-semibold">{l}</span><span className="text-2xl font-semibold text-navy">{n}</span></Link></li>)}</ul>{(w.running > 0 || w.failed > 0) && <p className="mt-3 text-muted">{w.running} research steps running, {w.failed} failed.</p>}{metrics}</>;
+}
