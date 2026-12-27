@@ -18,7 +18,7 @@ const config: NextConfig = {
   poweredByHeader: false,
   devIndicators: false,
   serverExternalPackages: ["@electric-sql/pglite", "@react-pdf/renderer", "unpdf", "postgres"],
-  outputFileTracingIncludes: { "/**": ["./db/migrations/*.sql", "./assets/fonts/*"] },
+  outputFileTracingIncludes: { "/**": ["./db/migrations/*.sql", "./assets/fonts/*", "./node_modules/@electric-sql/pglite/dist/*.{wasm,data,js}"] },
   experimental: { serverActions: { bodySizeLimit: "11mb" } },
   async headers() {
     return [

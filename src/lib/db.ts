@@ -12,10 +12,13 @@ export interface Database { q: Q; tx<T>(fn: (q: Q) => Promise<T>): Promise<T>; e
 
 const MIGRATIONS = path.join(process.cwd(), "db", "migrations");
 
+/** Hosting services add settings to the link for other drivers. This one would pass them to the server, which refuses them. */
+export const cleanUrl = (raw: string) => { const u = new URL(raw); for (const k of [...u.searchParams.keys()]) if (!["sslmode", "options"].includes(k)) u.searchParams.delete(k); return u.toString(); };
+
 async function openPostgres(url: string): Promise<Database> {
   const { default: postgres } = await import("postgres");
   // prepare:false keeps this compatible with Supabase's transaction pooler.
-  const sql = postgres(url, { prepare: false, max: 5, idle_timeout: 20, onnotice: () => {}, types: { bigint: { to: 20, from: [20], parse: (x: string) => Number(x), serialize: (x: number) => String(x) } } });
+  const sql = postgres(cleanUrl(url), { prepare: false, max: 5, idle_timeout: 20, onnotice: () => {}, types: { bigint: { to: 20, from: [20], parse: (x: string) => Number(x), serialize: (x: number) => String(x) } } });
   type Runner = { unsafe: typeof sql.unsafe };
   const wrap = (s: Runner): Q => async (text, params = []) => (await s.unsafe(text, params as never[])) as never;
   return { q: wrap(sql), tx: (fn) => sql.begin((t) => fn(wrap(t as unknown as Runner))) as never, exec: async (t) => { await sql.unsafe(t); }, close: () => sql.end() };

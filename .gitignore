@@ -2,6 +2,8 @@ node_modules
 .vercel
 .next
 .data
+propertydna.tar.gz
+Claude outputs
 .env
 .env.local
 *.tsbuildinfo
